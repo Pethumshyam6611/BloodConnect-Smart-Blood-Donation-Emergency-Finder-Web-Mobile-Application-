@@ -1,0 +1,65 @@
+{
+  "expo": {
+    "name": "BloodConnect",
+    "slug": "bloodconnect",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "splash": {
+      "image": "./assets/splash.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#ffffff"
+    },
+    "assetBundlePatterns": ["**/*"],
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.bloodconnect.app",
+      "infoPlist": {
+        "NSLocationWhenInUseUsageDescription": "BloodConnect needs your location to find nearby donors and blood banks.",
+        "NSLocationAlwaysAndWhenInUseUsageDescription": "BloodConnect needs your location to send emergency alerts to nearby donors.",
+        "NSCameraUsageDescription": "BloodConnect needs camera access to scan donor QR codes.",
+        "NSPhotoLibraryUsageDescription": "BloodConnect needs photo library access to upload profile pictures."
+      }
+    },
+    "android": {
+      "package": "com.bloodconnect.app",
+      "versionCode": 1,
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#ffffff"
+      },
+      "permissions": [
+        "ACCESS_FINE_LOCATION",
+        "ACCESS_COARSE_LOCATION",
+        "CAMERA",
+        "READ_EXTERNAL_STORAGE",
+        "WRITE_EXTERNAL_STORAGE",
+        "NOTIFICATIONS"
+      ]
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "expo-location",
+      "expo-notifications",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Allow BloodConnect to scan QR codes"
+        }
+      ],
+      [
+        "expo-barcode-scanner",
+        {
+          "cameraPermission": "Allow BloodConnect to scan QR codes"
+        }
+      ]
+    ],
+    "notification": {
+      "icon": "./assets/notification-icon.png",
+      "color": "#f44336"
+    }
+  }
+}

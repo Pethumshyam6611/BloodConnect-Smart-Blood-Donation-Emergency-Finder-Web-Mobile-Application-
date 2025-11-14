@@ -1,0 +1,479 @@
+// BloodConnect Database Schema
+// MySQL Database with Prisma ORM
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  DONOR
+  RECIPIENT
+  HOSPITAL_ADMIN
+  ADMIN
+}
+
+enum BloodGroup {
+  A_POSITIVE
+  A_NEGATIVE
+  B_POSITIVE
+  B_NEGATIVE
+  O_POSITIVE
+  O_NEGATIVE
+  AB_POSITIVE
+  AB_NEGATIVE
+}
+
+enum RequestStatus {
+  PENDING
+  FULFILLED
+  CANCELLED
+  EXPIRED
+}
+
+enum RequestUrgency {
+  CRITICAL
+  URGENT
+  NORMAL
+}
+
+enum DonationStatus {
+  SCHEDULED
+  COMPLETED
+  CANCELLED
+  NO_SHOW
+}
+
+model User {
+  id                String            @id @default(uuid())
+  email             String            @unique
+  password          String
+  fullName          String
+  phoneNumber       String
+  role              UserRole
+  profileImage      String?
+  isVerified        Boolean           @default(false)
+  isActive          Boolean           @default(true)
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+
+  // Relations
+  donorProfile      DonorProfile?
+  recipientProfile  RecipientProfile?
+  hospitalProfile   HospitalProfile?
+  notifications     Notification[]
+  posts             Post[]
+  deviceTokens      DeviceToken[]
+
+  @@index([email])
+  @@index([role])
+}
+
+model DonorProfile {
+  id                    String              @id @default(uuid())
+  userId                String              @unique
+  user                  User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  bloodGroup            BloodGroup
+  dateOfBirth           DateTime
+  gender                String
+  address               String
+  city                  String
+  state                 String
+  zipCode               String
+  latitude              Float?
+  longitude             Float?
+
+  // Medical Information
+  weight                Float?
+  lastDonationDate      DateTime?
+  totalDonations        Int                 @default(0)
+  isEligible            Boolean             @default(true)
+  medicalHistory        String?             @db.Text
+
+  // Document & Identity
+  nicPassport           String?
+  donorCardNumber       String?             @unique
+  qrCode                String?             @db.Text
+
+  // Banking (optional)
+  bankName              String?
+  accountNumber         String?
+  accountHolderName     String?
+
+  // Preferences
+  preferredHospitals    String?             @db.Text // JSON array of hospital IDs
+  availabilityRadius    Int                 @default(10) // km
+  notificationEnabled   Boolean             @default(true)
+
+  createdAt             DateTime            @default(now())
+  updatedAt             DateTime            @updatedAt
+
+  // Relations
+  appointments          DonationAppointment[]
+  donationHistory       DonationHistory[]
+  aiMatchHistory        AIMatchHistory[]
+
+  @@index([bloodGroup])
+  @@index([isEligible])
+  @@index([latitude, longitude])
+}
+
+model RecipientProfile {
+  id                String          @id @default(uuid())
+  userId            String          @unique
+  user              User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  address           String
+  city              String
+  state             String
+  zipCode           String
+  latitude          Float?
+  longitude         Float?
+
+  emergencyContact  String
+  relationship      String?
+
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+
+  // Relations
+  bloodRequests     BloodRequest[]
+}
+
+model HospitalProfile {
+  id                  String                @id @default(uuid())
+  userId              String                @unique
+  user                User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  hospitalName        String
+  registrationNumber  String                @unique
+  address             String
+  city                String
+  state               String
+  zipCode             String
+  latitude            Float?
+  longitude           Float?
+
+  contactNumber       String
+  emergencyNumber     String
+  email               String
+  website             String?
+
+  // Facilities
+  hasBloodBank        Boolean               @default(true)
+  operatingHours      String?               @db.Text // JSON
+
+  // Verification
+  isVerified          Boolean               @default(false)
+  verificationDoc     String?
+
+  createdAt           DateTime              @default(now())
+  updatedAt           DateTime              @updatedAt
+
+  // Relations
+  inventory           BloodInventory[]
+  appointments        DonationAppointment[]
+  bloodRequests       BloodRequest[]
+  donationCamps       DonationCamp[]
+
+  @@index([city, state])
+  @@index([isVerified])
+}
+
+model BloodInventory {
+  id                String          @id @default(uuid())
+  hospitalId        String
+  hospital          HospitalProfile @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
+
+  bloodGroup        BloodGroup
+  unitsAvailable    Int             @default(0)
+  unitsReserved     Int             @default(0)
+  minimumThreshold  Int             @default(5)
+
+  // Predictions
+  predictedDemand   Int?
+  shortageAlert     Boolean         @default(false)
+
+  lastUpdated       DateTime        @default(now())
+  expiryAlerts      Json?           // Array of expiry dates
+
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+
+  @@unique([hospitalId, bloodGroup])
+  @@index([bloodGroup])
+  @@index([shortageAlert])
+}
+
+model BloodRequest {
+  id                  String              @id @default(uuid())
+  recipientId         String
+  recipient           RecipientProfile    @relation(fields: [recipientId], references: [id], onDelete: Cascade)
+
+  hospitalId          String?
+  hospital            HospitalProfile?    @relation(fields: [hospitalId], references: [id])
+
+  bloodGroup          BloodGroup
+  unitsRequired       Int
+  urgency             RequestUrgency
+  status              RequestStatus       @default(PENDING)
+
+  // Location
+  requestLocation     String
+  latitude            Float
+  longitude           Float
+  searchRadius        Int                 @default(25) // km
+
+  // Details
+  patientName         String
+  patientAge          Int
+  diagnosis           String?             @db.Text
+  additionalNotes     String?             @db.Text
+
+  // Matching
+  matchedDonors       Json?               // AI matched donor IDs
+  contactedDonors     Json?               // Donors who were notified
+  respondedDonors     Json?               // Donors who responded
+
+  // Timestamps
+  requestedAt         DateTime            @default(now())
+  requiredBy          DateTime?
+  fulfilledAt         DateTime?
+  expiresAt           DateTime?
+
+  createdAt           DateTime            @default(now())
+  updatedAt           DateTime            @updatedAt
+
+  // Relations
+  aiMatches           AIMatchHistory[]
+
+  @@index([status])
+  @@index([urgency])
+  @@index([bloodGroup])
+  @@index([latitude, longitude])
+}
+
+model DonationAppointment {
+  id                String              @id @default(uuid())
+  donorId           String
+  donor             DonorProfile        @relation(fields: [donorId], references: [id], onDelete: Cascade)
+
+  hospitalId        String
+  hospital          HospitalProfile     @relation(fields: [hospitalId], references: [id])
+
+  appointmentDate   DateTime
+  timeSlot          String
+  status            DonationStatus      @default(SCHEDULED)
+
+  // Notes
+  notes             String?             @db.Text
+  cancellationReason String?            @db.Text
+
+  // Completion
+  completedAt       DateTime?
+  unitsDonated      Int?
+
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
+
+  @@index([donorId])
+  @@index([hospitalId])
+  @@index([appointmentDate])
+  @@index([status])
+}
+
+model DonationHistory {
+  id                String          @id @default(uuid())
+  donorId           String
+  donor             DonorProfile    @relation(fields: [donorId], references: [id], onDelete: Cascade)
+
+  donationDate      DateTime
+  hospitalName      String
+  bloodGroup        BloodGroup
+  unitsDonated      Int             @default(1)
+
+  // Hemoglobin levels
+  hemoglobinBefore  Float?
+  hemoglobinAfter   Float?
+
+  // Verification
+  certificateUrl    String?
+  verifiedBy        String?
+
+  notes             String?         @db.Text
+
+  createdAt         DateTime        @default(now())
+
+  @@index([donorId])
+  @@index([donationDate])
+}
+
+model DonationCamp {
+  id                String          @id @default(uuid())
+  hospitalId        String
+  hospital          HospitalProfile @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
+
+  campName          String
+  description       String?         @db.Text
+
+  // Location
+  venue             String
+  address           String
+  city              String
+  latitude          Float?
+  longitude         Float?
+
+  // Schedule
+  startDate         DateTime
+  endDate           DateTime
+  timings           String
+
+  // Capacity
+  expectedDonors    Int?
+  registeredDonors  Int             @default(0)
+
+  // Contact
+  contactPerson     String
+  contactNumber     String
+
+  isActive          Boolean         @default(true)
+
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+
+  @@index([startDate])
+  @@index([city])
+  @@index([isActive])
+}
+
+model Post {
+  id                String          @id @default(uuid())
+  authorId          String
+  author            User            @relation(fields: [authorId], references: [id], onDelete: Cascade)
+
+  postType          String          // URGENT_REQUEST, CAMP, SUCCESS_STORY, ANNOUNCEMENT
+  title             String
+  content           String          @db.Text
+
+  // Blood request related
+  bloodGroup        BloodGroup?
+  location          String?
+  urgency           RequestUrgency?
+
+  // Media
+  images            Json?           // Array of image URLs
+
+  // Engagement
+  likes             Int             @default(0)
+  shares            Int             @default(0)
+
+  // Visibility
+  isActive          Boolean         @default(true)
+  isPinned          Boolean         @default(false)
+
+  // Tags
+  tags              Json?           // Array of tags
+
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+
+  @@index([postType])
+  @@index([createdAt])
+  @@index([isActive])
+}
+
+model Notification {
+  id                String          @id @default(uuid())
+  userId            String
+  user              User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  type              String          // EMERGENCY_REQUEST, APPOINTMENT, CAMP, SYSTEM
+  title             String
+  message           String          @db.Text
+
+  // Data payload
+  data              Json?
+
+  // Action
+  actionUrl         String?
+  actionLabel       String?
+
+  // Status
+  isRead            Boolean         @default(false)
+  isSent            Boolean         @default(false)
+
+  // Priority
+  priority          String          @default("NORMAL") // HIGH, NORMAL, LOW
+
+  createdAt         DateTime        @default(now())
+  readAt            DateTime?
+
+  @@index([userId])
+  @@index([isRead])
+  @@index([createdAt])
+}
+
+model DeviceToken {
+  id                String          @id @default(uuid())
+  userId            String
+  user              User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  token             String          @unique
+  platform          String          // IOS, ANDROID, WEB
+  deviceInfo        Json?
+
+  isActive          Boolean         @default(true)
+
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+
+  @@index([userId])
+  @@index([token])
+}
+
+model AIMatchHistory {
+  id                String          @id @default(uuid())
+  requestId         String
+  request           BloodRequest    @relation(fields: [requestId], references: [id], onDelete: Cascade)
+
+  donorId           String
+  donor             DonorProfile    @relation(fields: [donorId], references: [id], onDelete: Cascade)
+
+  // AI Scoring
+  matchScore        Float           // 0-100
+  distanceKm        Float
+  compatibilityScore Float
+  availabilityScore Float
+  historyScore      Float
+
+  // AI Reasoning
+  aiReasoning       String?         @db.Text
+  geminiResponse    Json?
+
+  // Result
+  wasContacted      Boolean         @default(false)
+  didRespond        Boolean         @default(false)
+  didDonate         Boolean         @default(false)
+
+  createdAt         DateTime        @default(now())
+
+  @@index([requestId])
+  @@index([donorId])
+  @@index([matchScore])
+}
+
+model SystemSettings {
+  id                String          @id @default(uuid())
+  key               String          @unique
+  value             String          @db.Text
+  description       String?
+
+  updatedAt         DateTime        @updatedAt
+
+  @@index([key])
+}
